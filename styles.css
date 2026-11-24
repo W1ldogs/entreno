@@ -152,6 +152,7 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 650
 .stepper > span { color: var(--muted); font-size: .85rem; }
 .stepper > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .stepper b { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.load { text-align: center; font-size: .95rem; margin: 6px 0 8px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .stepper .fine { margin-top: 8px; }
 .stepper .fine small { color: var(--muted); font-size: .78rem; text-align: center; }
 .stepper .fine button { width: auto; min-width: 64px; height: 44px; padding: 0 12px; font-size: 1rem; font-weight: 650; }

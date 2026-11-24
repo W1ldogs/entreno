@@ -3,7 +3,7 @@
   const P = window.PLAN, KEY = 'entreno.v1';
   const app = document.getElementById('app');
   Object.keys(P.exercises).forEach(k => { P.exercises[k].id = k; });
-  const DEF = { sessions: [], adj: {}, gear: {}, videos: {}, settings: { sound: true, vib: true, voice: true, stretch: 15, notif: null, warmSet: false, accent: 'verde', jumpDb: 2.5, jumpCable: 5 }, active: null, warmAt: 0, body: [], backupAt: 0, backupN: 0, backupSnooze: 0 };
+  const DEF = { sessions: [], adj: {}, gear: {}, videos: {}, settings: { sound: true, vib: true, voice: true, stretch: 15, notif: null, warmSet: false, accent: 'verde', jumpDb: 2.5, jumpCable: 5, barZ: 10 }, active: null, warmAt: 0, body: [], backupAt: 0, backupN: 0, backupSnooze: 0 };
 
   /* ---------- estado ---------- */
   let S = load();
@@ -46,7 +46,24 @@
   // peso objetivo: el del plan más las subidas aceptadas (la serie de calentamiento no cambia)
   const targetW = (ex, i) => ex.sets[i].w == null ? null : ex.sets[i].w + (hasWarm(ex) && i === 0 ? 0 : adj(ex.id));
   // saltos de peso de tu gimnasio: mancuernas y poleas/máquinas de placas se ajustan en Más; discos y barra usan el del plan
-  const kind = ex => /mancuerna|brazo/i.test(ex.unit || '') ? 'db' : /placa/i.test(ex.unit || '') ? 'cable' : '';
+  const kind = ex => { const u = ex.unit || ''; return /mancuerna|brazo/i.test(u) ? 'db' : /placa/i.test(u) ? 'cable' : /barra/i.test(u) ? 'bar' : /disco/i.test(u) ? 'plates' : ''; };
+  // en la barra el peso del plan es el total con la barra; la barra vacía se ajusta en Más (10 kg, lo que supone el plan)
+  const unitOf = ex => kind(ex) === 'bar' ? 'total, barra incluida' : ex.unit;
+  const PLATES = [20, 15, 10, 5, 2.5, 1.25];
+  // cómo cargar la barra o la prensa: lo que va en cada lado y con qué discos
+  function loadTxt(ex, w) {
+    const k = kind(ex);
+    if (w == null || (k !== 'bar' && k !== 'plates')) return '';
+    if (k === 'bar' && S.settings.barZ === 'fija') return `Barra fija: coge la que marque <b>${kg(w)}</b>.`;
+    const bar = k === 'bar' ? +S.settings.barZ || 10 : 0, per = Math.round((w - bar) / 2 * 100) / 100;
+    if (per < 0) return `Es menos que la barra vacía (${kg(bar)}): usa una barra fija más ligera.`;
+    if (per === 0) return `Solo la barra (${kg(bar)}), sin discos.`;
+    let r = per; const list = [];
+    PLATES.forEach(pl => { while (r >= pl - 1e-9) { list.push(pl); r = Math.round((r - pl) * 100) / 100; } });
+    const det = r > 0.01 ? ` (${list.length ? list.map(num).join(' + ') + ' y ' : ''}${num(r)} que no sale con discos normales)` : list.length > 1 ? ` (${list.map(num).join(' + ')})` : '';
+    return `${k === 'bar' ? `Barra de ${kg(bar)} + ` : ''}<b>${kg(per)} en cada lado</b>${det}`;
+  }
+  const loadP = (ex, w) => { const t = loadTxt(ex, w); return t ? `<p class="load">${t}</p>` : ''; };
   const jumpOf = ex => { const k = kind(ex); return k === 'db' ? S.settings.jumpDb : k === 'cable' ? S.settings.jumpCable : (ex.step || 2.5); };
   const blockEx = b => typeof b === 'string' ? [b] : b.ex;
   const dayEx = d => d.blocks.flatMap(blockEx);
@@ -967,7 +984,8 @@
       ${first ? machineImg(ex) : ''}
       ${gTop ? gearLine(ex.id, vid, '') : ''}
       <div class="target">${timed ? `<div><b id="tt">${running ? clock((T.endAt - Date.now()) / 1000) : set.secs}</b><span>${running ? 'aguanta' : 'segundos'}</span></div>`
-        : `<div><b>${set.reps}</b><span>repeticiones</span></div>${tw != null ? `<div class="${tt ? 'today' : ''}"><b>${kg(tw).replace(' kg', '')}</b><span>kg ${ex.unit ? '· ' + ex.unit : ''}${tt ? `<em>objetivo de hoy · plan ${num(pw)}</em>` : ''}</span></div>` : ''}`}</div>
+        : `<div><b>${set.reps}</b><span>repeticiones</span></div>${tw != null ? `<div class="${tt ? 'today' : ''}"><b>${kg(tw).replace(' kg', '')}</b><span>kg ${unitOf(ex) ? '· ' + unitOf(ex) : ''}${tt ? `<em>objetivo de hoy · plan ${num(pw)}</em>` : ''}</span></div>` : ''}`}</div>
+      ${timed ? '' : loadP(ex, tw)}
       ${ex.perSide ? `<p class="muted center">${ex.perSide}</p>` : ''}
       <p class="last">${lastTxt}</p>
       ${fl ? `<p class="callout">${fl}</p>` : ''}
@@ -1000,7 +1018,7 @@
       <p class="muted">¿Qué has hecho de verdad? ${tt ? 'Objetivo de hoy' : 'Objetivo'}: ${set.secs != null ? set.secs + ' s' : (tw != null ? kg(tt ? tt.w : tw) + ' × ' : '') + set.reps + ' repeticiones'}${tt ? ' (plan ' + kg(tw) + ')' : ''}</p>
       ${L.w != null ? `<div class="stepper"><span>Peso</span><div><button data-a="adj" data-k="w" data-d="-1" aria-label="Menos ${num(jumpOf(ex))} kilos">−</button>
         <b>${kg(L.w)}</b><button data-a="adj" data-k="w" data-d="1" aria-label="Más ${num(jumpOf(ex))} kilos">+</button></div>
-        <div class="fine"><button data-a="adj" data-k="w" data-f="-0.5" aria-label="Medio kilo menos">−0,5</button><small>+ y − saltan ${num(jumpOf(ex))} kg</small><button data-a="adj" data-k="w" data-f="0.5" aria-label="Medio kilo más">+0,5</button></div></div>` : ''}
+        <div class="fine"><button data-a="adj" data-k="w" data-f="-0.5" aria-label="Medio kilo menos">−0,5</button><small>+ y − saltan ${num(jumpOf(ex))} kg</small><button data-a="adj" data-k="w" data-f="0.5" aria-label="Medio kilo más">+0,5</button></div></div>${loadP(ex, L.w)}` : ''}
       ${L.reps != null ? stepper('reps', 'Repeticiones', L.reps) : ''}
       ${L.secs != null ? stepper('secs', 'Segundos', L.secs) : ''}
       <p class="status ${dst}">${msg}</p>${planTxt}
@@ -1026,6 +1044,7 @@
       <div class="dial" id="dial"><div><b id="rt">${clock(a.rest.max)}</b><span id="rs">Respira lento por la nariz</span></div></div>
       <div class="next"><p class="eyebrow">Siguiente</p><h2>${prev.ex !== step.ex ? ex.name + ' · ' : ''}${setLabel(ex, step.i)}</h2>
       <p class="big-line">${set.secs != null ? set.secs + ' segundos' : set.reps + ' repeticiones' + (tw != null ? ' × ' + kg(tw) : '')}</p>
+      ${set.secs != null ? '' : loadP(ex, tw)}
       ${sb ? supCard(sb) : fresh ? machineImg(ex) : ''}
       ${g && !sb ? `<p class="gear-next"><span aria-hidden="true">🔧</span> ${esc(g)}</p>` : ''}</div></section>
       ${ask ? `<section class="card ask"><p><b>¿Te aviso si sales de la app?</b> Si durante el descanso miras otra cosa, te llegará una notificación cuando toque la siguiente serie.</p>
@@ -1159,7 +1178,8 @@
       <section class="card"><h2>Pesos de tu gimnasio</h2><p class="muted">Lo que sube o baja cada toque de + y − al apuntar el peso, y el escalón que usa la app para el objetivo de hoy. Con −0,5 y +0,5 afinas cualquier peso.</p>
         <p class="lbl">Mancuernas</p>${optKg('jumpDb', [1, 2, 2.5])}
         <p class="lbl">Poleas y máquinas de placas</p>${optKg('jumpCable', [2.5, 5])}
-        <p class="muted">Prensa (discos) y barra Z siguen el salto del plan.</p></section>
+        <p class="lbl">Barra Z vacía</p><div class="opts wrap">${[7, 8, 9, 10, 'fija'].map(v => `<button class="opt ${S.settings.barZ === v ? 'on' : ''}" data-a="setv" data-k="barZ" data-v="${v}" aria-pressed="${S.settings.barZ === v}">${v === 'fija' ? 'Barra fija' : v + ' kg'}</button>`).join('')}</div>
+        <p class="muted">En el curl, los pesos son el total con la barra y la app te dice cuánto poner en cada lado. Si no sabes lo que pesa tu barra, mira si lo lleva grabado o pregunta en el gimnasio; mientras, deja 10 kg, que es lo que supone el plan. «Barra fija» es para las que ya vienen cargadas con el total marcado. En la prensa y en la barra, + y − suben lo que marca el plan.</p></section>
       <section class="card"><h2>Color principal</h2><div class="swatches" role="group" aria-label="Color principal">${Object.keys(ACC).map(k =>
         `<button class="sw ${st.accent === k ? 'on' : ''}" data-a="accent" data-c="${k}" aria-pressed="${st.accent === k}" style="--d:${ACC[k][0]};--l:${ACC[k][1]}"><i></i>${ACC[k][2]}</button>`).join('')}</div></section>
       <section class="card"><h2>Copia de seguridad</h2><p class="muted">Tu histórico se guarda solo en este móvil. Haz una copia de vez en cuando y guárdala en Drive, en tu correo o en un chat contigo mismo.</p>
@@ -1358,7 +1378,7 @@
     feeledit: d => { view.editFeel = view.editFeel === +d.i ? null : +d.i; render(true); },
     up: d => { S.adj[d.ex] = adj(d.ex) + +d.n; view.sug[d.ex] = +d.n; keepForm(); save(); render(true); },
     tune: d => { const ex = EX(d.ex); S.adj[d.ex] = r2(adj(d.ex) + +d.d * jumpOf(ex)); save(); render(true); },
-    setv: d => { S.settings[d.k] = +d.v; save(); render(true); },
+    setv: d => { S.settings[d.k] = d.v === 'fija' ? 'fija' : +d.v; save(); render(true); },
     accent: d => { S.settings.accent = d.c; applyAccent(); save(); render(true); },
     finish: () => {
       const a = S.active; keepForm();

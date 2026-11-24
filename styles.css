@@ -12,6 +12,29 @@
     --in: #2563eb; --out: #ea580c; --fig: #1d2a25; --fig-far: #9aa9a2; --hot: #dc2626; --prop: #b3c0ba;
   }
 }
+/* Color principal elegido en Más (contraste comprobado en los dos modos) */
+:root[data-accent="verde"] { --accent: #34d399; --accent-ink: #052e22; }
+:root[data-accent="azul"] { --accent: #60a5fa; --accent-ink: #0b1310; }
+:root[data-accent="turquesa"] { --accent: #22d3ee; --accent-ink: #0b1310; }
+:root[data-accent="naranja"] { --accent: #fb923c; --accent-ink: #0b1310; }
+:root[data-accent="rojo"] { --accent: #f87171; --accent-ink: #0b1310; }
+:root[data-accent="rosa"] { --accent: #f472b6; --accent-ink: #0b1310; }
+:root[data-accent="morado"] { --accent: #a78bfa; --accent-ink: #0b1310; }
+:root[data-accent="amarillo"] { --accent: #facc15; --accent-ink: #0b1310; }
+:root[data-accent="lima"] { --accent: #a3e635; --accent-ink: #0b1310; }
+:root[data-accent="gris"] { --accent: #cbd5e1; --accent-ink: #0b1310; }
+@media (prefers-color-scheme: light) {
+  :root[data-accent="verde"] { --accent: #047857; --accent-ink: #ffffff; }
+  :root[data-accent="azul"] { --accent: #1d4ed8; --accent-ink: #ffffff; }
+  :root[data-accent="turquesa"] { --accent: #0e7490; --accent-ink: #ffffff; }
+  :root[data-accent="naranja"] { --accent: #c2410c; --accent-ink: #ffffff; }
+  :root[data-accent="rojo"] { --accent: #b91c1c; --accent-ink: #ffffff; }
+  :root[data-accent="rosa"] { --accent: #be185d; --accent-ink: #ffffff; }
+  :root[data-accent="morado"] { --accent: #6d28d9; --accent-ink: #ffffff; }
+  :root[data-accent="amarillo"] { --accent: #a16207; --accent-ink: #ffffff; }
+  :root[data-accent="lima"] { --accent: #4d7c0f; --accent-ink: #ffffff; }
+  :root[data-accent="gris"] { --accent: #475569; --accent-ink: #ffffff; }
+}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -129,6 +152,15 @@ summary { min-height: 44px; display: flex; align-items: center; font-weight: 650
 .stepper > span { color: var(--muted); font-size: .85rem; }
 .stepper > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
 .stepper b { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.stepper .fine { margin-top: 8px; }
+.stepper .fine small { color: var(--muted); font-size: .78rem; text-align: center; }
+.stepper .fine button { width: auto; min-width: 64px; height: 44px; padding: 0 12px; font-size: 1rem; font-weight: 650; }
+.swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px 4px; margin-top: 8px; }
+.sw { display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; color: var(--text); font: inherit; font-size: .74rem; cursor: pointer; padding: 4px 0; min-height: 44px; }
+.sw i { width: 34px; height: 34px; border-radius: 50%; background: var(--d); box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--line); }
+.sw.on i { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--text); }
+.sw.on { font-weight: 750; }
+@media (prefers-color-scheme: light) { .sw i { background: var(--l); } }
 .stepper button { width: 64px; height: 56px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 1.7rem; cursor: pointer; }
 .status { text-align: center; font-weight: 700; font-size: 1.1rem; margin: 14px 0 4px; color: var(--accent); }
 .status.low { color: var(--low); }

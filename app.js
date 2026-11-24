@@ -3,7 +3,7 @@
   const P = window.PLAN, KEY = 'entreno.v1';
   const app = document.getElementById('app');
   Object.keys(P.exercises).forEach(k => { P.exercises[k].id = k; });
-  const DEF = { sessions: [], adj: {}, gear: {}, videos: {}, settings: { sound: true, vib: true, voice: true, stretch: 15, notif: null, warmSet: false }, active: null, warmAt: 0, body: [], backupAt: 0, backupN: 0, backupSnooze: 0 };
+  const DEF = { sessions: [], adj: {}, gear: {}, videos: {}, settings: { sound: true, vib: true, voice: true, stretch: 15, notif: null, warmSet: false, accent: 'verde', jumpDb: 2.5, jumpCable: 5 }, active: null, warmAt: 0, body: [], backupAt: 0, backupN: 0, backupSnooze: 0 };
 
   /* ---------- estado ---------- */
   let S = load();
@@ -45,6 +45,9 @@
   const setShort = (ex, i) => hasWarm(ex) && i === 0 ? 'Cal.' : 'S' + (hasWarm(ex) ? i : i + 1);
   // peso objetivo: el del plan más las subidas aceptadas (la serie de calentamiento no cambia)
   const targetW = (ex, i) => ex.sets[i].w == null ? null : ex.sets[i].w + (hasWarm(ex) && i === 0 ? 0 : adj(ex.id));
+  // saltos de peso de tu gimnasio: mancuernas y poleas/máquinas de placas se ajustan en Más; discos y barra usan el del plan
+  const kind = ex => /mancuerna|brazo/i.test(ex.unit || '') ? 'db' : /placa/i.test(ex.unit || '') ? 'cable' : '';
+  const jumpOf = ex => { const k = kind(ex); return k === 'db' ? S.settings.jumpDb : k === 'cable' ? S.settings.jumpCable : (ex.step || 2.5); };
   const blockEx = b => typeof b === 'string' ? [b] : b.ex;
   const dayEx = d => d.blocks.flatMap(blockEx);
 
@@ -71,12 +74,18 @@
     if (tw == null || set.secs != null || (hasWarm(ex) && i === 0)) return null;
     const f = lastWith(ex.id, i);
     if (!f || f.l.w == null || f.l.reps == null) return null;
-    const L = f.l, step = ex.step || 1, pain = !!(f.s.feel && f.s.feel.where && f.s.feel.where.includes(ex.id));
+    const L = f.l, step = jumpOf(ex), pain = !!(f.s.feel && f.s.feel.where && f.s.feel.where.includes(ex.id));
     let w, why;
     if (L.reps < (L.tr || set.reps)) { w = Math.max(0, r2(Math.min(L.w - step, tw))); why = 'down'; }
     else if (L.w < tw) { if (pain) { w = L.w; why = 'hold'; } else { w = r2(Math.min(L.w + step, tw)); why = 'up'; } }
     else return null;
-    return w < tw ? { w, why, last: L } : null;
+    // pirámide: una serie nunca pesa menos que la anterior (como mucho, igual)
+    let eqPrev = false;
+    if (i > 0 && !(hasWarm(ex) && i - 1 === 0) && ex.sets[i - 1].w != null) {
+      const pg = goalW(ex, i - 1);
+      if (pg != null && w <= pg) { w = pg; eqPrev = true; }
+    }
+    return w < tw ? { w, why, last: L, eqPrev } : null;
   }
   const goalW = (ex, i) => { const t = todayT(ex, i); return t ? t.w : targetW(ex, i); };
   // por debajo del plan pero con el objetivo de hoy cumplido: va camino del plan
@@ -942,7 +951,8 @@
     if (last) lastTxt = `Última vez (${dShort(last.at)}): <b>${logText(last)}</b> ${markL(last)}` +
       (last.e != null ? ' · fue ' + EFF_TXT[last.e] : '') +
       (tt ? { down: ' — no salieron las repeticiones: hoy un escalón menos, como marca tu entrenador.',
-        up: ` — hoy subes un escalón, camino del plan (${kg(pw)}).`, hold: ' — notaste molestia en este ejercicio: hoy repite el peso.' }[tt.why]
+        up: ` — hoy subes un escalón, camino del plan (${kg(pw)}).`, hold: ' — notaste molestia en este ejercicio: hoy repite el peso.' }[tt.why] +
+        (tt.eqPrev ? ' Queda igual que la serie anterior: nunca menos.' : '')
         : last.st === 'low' && pw != null ? ' — hoy vuelves al peso del plan.' : '');
     const vid = ex.vv ? ex.vv.id : null, gTop = gearShown(ex.id, vid);
     const first = !S.active.logs.some(l => l.ex === step.ex), pv = S.active.steps[S.active.i - 1];
@@ -988,7 +998,9 @@
       : `<p class="muted center">Plan: ${kg(tw)} × ${set.reps}${dst !== 'low' ? ' · vas camino de él' : ''}</p>`;
     return `<section class="stage"><p class="eyebrow">${setLabel(ex, step.i)}</p><h1>${ex.name}</h1>
       <p class="muted">¿Qué has hecho de verdad? ${tt ? 'Objetivo de hoy' : 'Objetivo'}: ${set.secs != null ? set.secs + ' s' : (tw != null ? kg(tt ? tt.w : tw) + ' × ' : '') + set.reps + ' repeticiones'}${tt ? ' (plan ' + kg(tw) + ')' : ''}</p>
-      ${L.w != null ? stepper('w', 'Peso', kg(L.w)) : ''}
+      ${L.w != null ? `<div class="stepper"><span>Peso</span><div><button data-a="adj" data-k="w" data-d="-1" aria-label="Menos ${num(jumpOf(ex))} kilos">−</button>
+        <b>${kg(L.w)}</b><button data-a="adj" data-k="w" data-d="1" aria-label="Más ${num(jumpOf(ex))} kilos">+</button></div>
+        <div class="fine"><button data-a="adj" data-k="w" data-f="-0.5" aria-label="Medio kilo menos">−0,5</button><small>+ y − saltan ${num(jumpOf(ex))} kg</small><button data-a="adj" data-k="w" data-f="0.5" aria-label="Medio kilo más">+0,5</button></div></div>` : ''}
       ${L.reps != null ? stepper('reps', 'Repeticiones', L.reps) : ''}
       ${L.secs != null ? stepper('secs', 'Segundos', L.secs) : ''}
       <p class="status ${dst}">${msg}</p>${planTxt}
@@ -1067,7 +1079,7 @@
     let h = `<header class="top"><p class="eyebrow">${d.name} · ${d.weekday}</p><h1>${a.stopped ? 'Entreno parado' : 'Entreno terminado'}</h1>
       <p class="muted">${a.logs.length} series registradas · ${durOf(a)} min${low ? ' · ' + low + ' por debajo del plan' : ''}${way ? ' · ' + way + ' camino del plan' : ''}${!low && !way && a.logs.length ? ' · todo cumplido' : ''}</p></header>`;
     suggestions(a).forEach(({ ex, cur, hold }) => {
-      const s1 = ex.step, s2 = ex.step === 1 ? 2 : ex.step === 2 ? 4 : ex.step === 2.5 ? 5 : 10;
+      const s1 = jumpOf(ex), s2 = r2(s1 * 2);
       if (hold && !sug[ex.id]) {
         h += `<section class="card"><p class="eyebrow">Repite el peso</p><h2>${ex.name}</h2><p>Has completado la última serie dos sesiones seguidas, ${hold === 'pain'
           ? 'pero hoy notaste molestia en este ejercicio. Mejor no subir hasta que salga sin molestias.'
@@ -1132,6 +1144,7 @@
   }
 
   function vMore() {
+    const optKg = (k, vals) => `<div class="opts">${vals.map(v => `<button class="opt ${S.settings[k] === v ? 'on' : ''}" data-a="setv" data-k="${k}" data-v="${v}" aria-pressed="${S.settings[k] === v}">${num(v)} kg</button>`).join('')}</div>`;
     const st = S.settings, tog = (k, l) => `<label class="toggle"><span>${l}</span><input type="checkbox" data-set="${k}" ${st[k] ? 'checked' : ''}></label>`;
     return `<header class="top"><h1>Más</h1><p class="muted">${P.name} · ${P.period}</p></header>
       <section class="card"><h2>Reglas del entrenador</h2>${P.rules.map(r => `<p><b>${r[0]}.</b> ${r[1]}</p>`).join('')}
@@ -1143,6 +1156,12 @@
         <label class="toggle"><span>Segundos por estiramiento</span><select data-set="stretch">${[15, 20, 25, 30].map(n => `<option ${st.stretch === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <button class="btn ghost" data-a="test">Probar el aviso de fin de descanso</button>
         ${view.test ? `<p class="muted">${view.test}</p>` : '<p class="muted">Suena y vibra igual que al acabar un descanso. Sube el volumen multimedia del móvil.</p>'}</section>
+      <section class="card"><h2>Pesos de tu gimnasio</h2><p class="muted">Lo que sube o baja cada toque de + y − al apuntar el peso, y el escalón que usa la app para el objetivo de hoy. Con −0,5 y +0,5 afinas cualquier peso.</p>
+        <p class="lbl">Mancuernas</p>${optKg('jumpDb', [1, 2, 2.5])}
+        <p class="lbl">Poleas y máquinas de placas</p>${optKg('jumpCable', [2.5, 5])}
+        <p class="muted">Prensa (discos) y barra Z siguen el salto del plan.</p></section>
+      <section class="card"><h2>Color principal</h2><div class="swatches" role="group" aria-label="Color principal">${Object.keys(ACC).map(k =>
+        `<button class="sw ${st.accent === k ? 'on' : ''}" data-a="accent" data-c="${k}" aria-pressed="${st.accent === k}" style="--d:${ACC[k][0]};--l:${ACC[k][1]}"><i></i>${ACC[k][2]}</button>`).join('')}</div></section>
       <section class="card"><h2>Copia de seguridad</h2><p class="muted">Tu histórico se guarda solo en este móvil. Haz una copia de vez en cuando y guárdala en Drive, en tu correo o en un chat contigo mismo.</p>
         <p>${S.backupAt ? 'Última copia: <b>' + fdm(S.backupAt) + '</b>' + (dataCount() !== S.backupN ? ' · hay datos nuevos desde entonces' : ' · al día') : 'Aún no has hecho ninguna copia.'}</p>
         ${persisted === true ? '<p class="muted">✓ El navegador conservará los datos de la app aunque le falte espacio.</p>'
@@ -1152,6 +1171,22 @@
       <section class="card"><h2>Acceso</h2><p class="muted">El plan está cifrado con tu contraseña y este dispositivo la recuerda. Si lo bloqueas, se pedirá otra vez al abrir. Tu histórico no se borra.</p>
         <button class="btn ghost" data-a="lock">Bloquear este dispositivo</button></section>` + nav('more');
   }
+
+  /* ---------- color principal ---------- */
+  // [modo oscuro, modo claro, nombre]; los colores de las gráficas no cambian (paleta validada aparte)
+  const ACC = {
+    verde: ['#34d399', '#047857', 'Verde'],
+    azul: ['#60a5fa', '#1d4ed8', 'Azul'],
+    turquesa: ['#22d3ee', '#0e7490', 'Turquesa'],
+    naranja: ['#fb923c', '#c2410c', 'Naranja'],
+    rojo: ['#f87171', '#b91c1c', 'Rojo'],
+    rosa: ['#f472b6', '#be185d', 'Rosa'],
+    morado: ['#a78bfa', '#6d28d9', 'Morado'],
+    amarillo: ['#facc15', '#a16207', 'Amarillo'],
+    lima: ['#a3e635', '#4d7c0f', 'Lima'],
+    gris: ['#cbd5e1', '#475569', 'Gris']
+  };
+  const applyAccent = () => { document.documentElement.dataset.accent = ACC[S.settings.accent] ? S.settings.accent : 'verde'; };
 
   /* ---------- render ---------- */
   const VIEWS = { home: vHome, manual: vManual, report: vReport, pre: vPre, session: vSession, warm: () => soloBar('Calentamiento') + vWarm(), stretch: () => soloBar('Estiramientos') + vStretch(), hist: vHist, more: vMore };
@@ -1239,7 +1274,7 @@
     tstop: () => openLog(Math.max(0, Math.round(T.total - (T.endAt - Date.now()) / 1000))),
     adj: d => {
       const step = S.active.steps[S.active.i], ex = EX(step.ex), L = view.log, n = +d.d;
-      if (d.k === 'w') L.w = Math.max(0, Math.round((L.w + n * (ex.step >= 2.5 ? 2.5 : 1)) * 100) / 100);
+      if (d.k === 'w') L.w = Math.max(0, r2(L.w + (d.f != null ? +d.f : n * jumpOf(ex))));
       if (d.k === 'reps') L.reps = Math.max(0, L.reps + n);
       if (d.k === 'secs') L.secs = Math.max(0, L.secs + n * 5);
       render(true);
@@ -1322,7 +1357,9 @@
     },
     feeledit: d => { view.editFeel = view.editFeel === +d.i ? null : +d.i; render(true); },
     up: d => { S.adj[d.ex] = adj(d.ex) + +d.n; view.sug[d.ex] = +d.n; keepForm(); save(); render(true); },
-    tune: d => { const ex = EX(d.ex); S.adj[d.ex] = adj(d.ex) + +d.d * (ex.step >= 2.5 ? 2.5 : 1); save(); render(true); },
+    tune: d => { const ex = EX(d.ex); S.adj[d.ex] = r2(adj(d.ex) + +d.d * jumpOf(ex)); save(); render(true); },
+    setv: d => { S.settings[d.k] = +d.v; save(); render(true); },
+    accent: d => { S.settings.accent = d.c; applyAccent(); save(); render(true); },
     finish: () => {
       const a = S.active; keepForm();
       if (!a.feel || a.feel.abd == null) {
@@ -1466,6 +1503,7 @@
   });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  applyAccent();
   render();
   askPersist();
 })();

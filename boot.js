@@ -2,6 +2,7 @@
    que solo se pide la primera vez; después se recuerda la clave derivada en este navegador. */
 (async () => {
   'use strict';
+  try { const st = JSON.parse(localStorage.getItem('entreno.v1') || '{}').settings; if (st && st.accent) document.documentElement.dataset.accent = st.accent; } catch (e) { /* color por defecto */ }
   const KEYK = 'entreno.key', app = document.getElementById('app');
   const dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const enc = u => btoa(String.fromCharCode(...new Uint8Array(u)));

@@ -43,8 +43,26 @@
   const useSet = (ex, i) => !(i === 0 && hasWarm(ex) && !S.settings.warmSet);
   const setLabel = (ex, i) => hasWarm(ex) && i === 0 ? 'Serie de calentamiento' : 'Serie ' + (hasWarm(ex) ? i : i + 1) + ' de ' + workCount(ex);
   const setShort = (ex, i) => hasWarm(ex) && i === 0 ? 'Cal.' : 'S' + (hasWarm(ex) ? i : i + 1);
-  // peso objetivo: el del plan más las subidas aceptadas (la serie de calentamiento no cambia)
-  const targetW = (ex, i) => ex.sets[i].w == null ? null : ex.sets[i].w + (hasWarm(ex) && i === 0 ? 0 : adj(ex.id));
+  // peso objetivo: el del plan más las subidas aceptadas (la serie de calentamiento no cambia).
+  // En mancuernas se adapta a las que hay en el gimnasio (de 2,5 en 2,5 por defecto, ajustable en Más).
+  const rawW = (ex, i) => ex.sets[i].w == null ? null : ex.sets[i].w + (hasWarm(ex) && i === 0 ? 0 : adj(ex.id));
+  const targetW = (ex, i) => ex.sets[i].w == null ? null : kind(ex) === 'db' ? dbWeights(ex)[i] : rawW(ex, i);
+  // la mancuerna más cercana (si queda en medio, la más ligera)
+  const snap = (w, g) => Math.round(Math.max(g, Math.ceil(w / g - 0.5) * g) * 100) / 100;
+  // De la última serie hacia atrás: cada serie, la mancuerna más cercana al plan, pero por debajo de la
+  // siguiente si se puede sin quitar más de 2 kg; si no, igual que la siguiente (nunca más pesada).
+  function dbWeights(ex) {
+    const g = +S.settings.jumpDb || 2.5, out = [];
+    for (let i = ex.sets.length - 1; i >= 0; i--) {
+      const w = rawW(ex, i);
+      if (w == null) { out[i] = null; continue; }
+      let n = snap(w, g);
+      const next = out[i + 1];
+      if (next != null && n >= next) { const lower = Math.round((next - g) * 100) / 100; n = lower > 0 && w - lower <= 2 ? lower : Math.min(n, next); }
+      out[i] = n;
+    }
+    return out;
+  }
   // saltos de peso de tu gimnasio: mancuernas y poleas/máquinas de placas se ajustan en Más; discos y barra usan el del plan
   const kind = ex => { const u = ex.unit || ''; return /mancuerna|brazo/i.test(u) ? 'db' : /placa/i.test(u) ? 'cable' : /barra/i.test(u) ? 'bar' : /disco/i.test(u) ? 'plates' : ''; };
   // en la barra el peso del plan es el total con la barra; la barra vacía se ajusta en Más (10 kg, lo que supone el plan)
@@ -96,6 +114,7 @@
     if (L.reps < (L.tr || set.reps)) { w = Math.max(0, r2(Math.min(L.w - step, tw))); why = 'down'; }
     else if (L.w < tw) { if (pain) { w = L.w; why = 'hold'; } else { w = r2(Math.min(L.w + step, tw)); why = 'up'; } }
     else return null;
+    if (kind(ex) === 'db') w = snap(w, +S.settings.jumpDb || 2.5);
     // pirámide: una serie nunca pesa menos que la anterior (como mucho, igual)
     let eqPrev = false;
     if (i > 0 && !(hasWarm(ex) && i - 1 === 0) && ex.sets[i - 1].w != null) {
@@ -1177,6 +1196,7 @@
         ${view.test ? `<p class="muted">${view.test}</p>` : '<p class="muted">Suena y vibra igual que al acabar un descanso. Sube el volumen multimedia del móvil.</p>'}</section>
       <section class="card"><h2>Pesos de tu gimnasio</h2><p class="muted">Lo que sube o baja cada toque de + y − al apuntar el peso, y el escalón que usa la app para el objetivo de hoy. Con −0,5 y +0,5 afinas cualquier peso.</p>
         <p class="lbl">Mancuernas</p>${optKg('jumpDb', [1, 2, 2.5])}
+        <p class="muted">Los pesos del plan en mancuernas se adaptan a las que hay: la más cercana y, en la pirámide, cada serie algo más que la anterior.</p>
         <p class="lbl">Poleas y máquinas de placas</p>${optKg('jumpCable', [2.5, 5])}
         <p class="lbl">Barra Z vacía</p><div class="opts wrap">${[7, 8, 9, 10, 'fija'].map(v => `<button class="opt ${S.settings.barZ === v ? 'on' : ''}" data-a="setv" data-k="barZ" data-v="${v}" aria-pressed="${S.settings.barZ === v}">${v === 'fija' ? 'Barra fija' : v + ' kg'}</button>`).join('')}</div>
         <p class="muted">En el curl, los pesos son el total con la barra y la app te dice cuánto poner en cada lado. Si no sabes lo que pesa tu barra, mira si lo lleva grabado o pregunta en el gimnasio; mientras, deja 10 kg, que es lo que supone el plan. «Barra fija» es para las que ya vienen cargadas con el total marcado. En la prensa y en la barra, + y − suben lo que marca el plan.</p></section>

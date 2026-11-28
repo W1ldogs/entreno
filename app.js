@@ -1000,7 +1000,7 @@
       <h1>${ex.name}</h1>
       <p class="pill ${hasWarm(ex) && step.i === 0 ? 'soft' : ''}">${setLabel(ex, step.i)}</p>
       ${varPicker(step.ex)}
-      ${first ? machineImg(ex) : ''}
+      ${first ? machineImg(ex) + videoBlock(ex) : ''}
       ${gTop ? gearLine(ex.id, vid, '') : ''}
       <div class="target">${timed ? `<div><b id="tt">${running ? clock((T.endAt - Date.now()) / 1000) : set.secs}</b><span>${running ? 'aguanta' : 'segundos'}</span></div>`
         : `<div><b>${set.reps}</b><span>repeticiones</span></div>${tw != null ? `<div class="${tt ? 'today' : ''}"><b>${kg(tw).replace(' kg', '')}</b><span>kg ${unitOf(ex) ? '· ' + unitOf(ex) : ''}${tt ? `<em>objetivo de hoy · plan ${num(pw)}</em>` : ''}</span></div>` : ''}`}</div>
@@ -1012,12 +1012,12 @@
       <div data-fig="${ex.fig}"></div>
       <p class="resp">${ex.resp}</p>
       ${step.info ? `<p class="callout">${step.info}</p>` : ''}
-      <details ${last && !vidOpen(ex.id) ? '' : 'open'}><summary>Cómo se hace</summary>
+      <details ${last && !(vidOpen(ex.id) && !first) ? '' : 'open'}><summary>Cómo se hace</summary>
         <ol class="how">${ex.how.map(x => `<li>${x}</li>`).join('')}</ol>
         ${ex.note ? `<p class="callout"><b>Ojo:</b> ${ex.note}</p>` : ''}
         <p class="muted">Músculos: ${ex.muscles}</p>
         ${gTop ? '' : gearLine(ex.id, vid, '')}
-        ${videoBlock(ex)}
+        ${first ? '' : videoBlock(ex)}
       </details></section>
       <footer class="dock">${timed
         ? (running ? `<button class="btn ghost big" data-a="tstop">Parar antes</button>` : `<button class="btn primary big" data-a="tstart">Empezar ${set.secs} s</button>`)
@@ -1057,7 +1057,7 @@
   function vRest() {
     const a = S.active, step = a.steps[a.i], ex = exV(step.ex), set = ex.sets[step.i], tw = goalW(ex, step.i);
     const prev = a.steps[a.i - 1], g = prev.ex !== step.ex ? gearOf(step.ex, ex.vv && ex.vv.id) : '';
-    const sb = supStart(a, step), fresh = !sb && prev.ex !== step.ex && !a.logs.some(l => l.ex === step.ex);
+    const newEx = prev.ex !== step.ex && !a.logs.some(l => l.ex === step.ex), sb = supStart(a, step), fresh = !sb && newEx;
     const ask = canNotify && S.settings.notif == null && Notification.permission !== 'denied';
     return `<section class="stage center"><p class="eyebrow">Descanso · ${a.rest.min === a.rest.max ? a.rest.max : a.rest.min + '-' + a.rest.max} segundos</p>
       <div class="dial" id="dial"><div><b id="rt">${clock(a.rest.max)}</b><span id="rs">Respira lento por la nariz</span></div></div>
@@ -1065,7 +1065,8 @@
       <p class="big-line">${set.secs != null ? set.secs + ' segundos' : set.reps + ' repeticiones' + (tw != null ? ' × ' + kg(tw) : '')}</p>
       ${set.secs != null ? '' : loadP(ex, tw)}
       ${sb ? supCard(sb) : fresh ? machineImg(ex) : ''}
-      ${g && !sb ? `<p class="gear-next"><span aria-hidden="true">🔧</span> ${esc(g)}</p>` : ''}</div></section>
+      ${g && !sb ? `<p class="gear-next"><span aria-hidden="true">🔧</span> ${esc(g)}</p>` : ''}
+      ${newEx ? videoBlock(ex) : ''}</div></section>
       ${ask ? `<section class="card ask"><p><b>¿Te aviso si sales de la app?</b> Si durante el descanso miras otra cosa, te llegará una notificación cuando toque la siguiente serie.</p>
         <div class="row"><button class="btn ghost" data-a="notifno">No, gracias</button><button class="btn primary" data-a="notifyes">Activar</button></div></section>` : ''}
       <footer class="dock"><button class="btn ghost" data-a="rplus">+15 s</button><button class="btn primary" data-a="rskip">Empezar ya</button></footer>`;
@@ -1338,7 +1339,7 @@
       advance();
     },
     rplus: () => { const r = S.active.rest; r.max += 15; r.b2 = 0; save(); render(); },
-    rskip: () => { S.active.phase = 'work'; save(); render(); },
+    rskip: () => { S.active.phase = 'work'; view.video = null; save(); render(); },
     stoggle: () => {
       if (ST.phase === 'idle') { ST.phase = 'prep'; ST.endAt = Date.now() + 5000; sayStretch(); }
       else if (ST.phase === 'pause') { ST.phase = ST.was; ST.endAt = Date.now() + ST.left * 1000; }
@@ -1462,11 +1463,13 @@
     },
     export: async () => {
       // .txt para que el menú de compartir del móvil lo acepte (Drive, correo, WhatsApp…); dentro va el histórico en JSON
-      const name = 'entreno-copia-' + new Date().toISOString().slice(0, 10) + '.txt';
+      // nombre con la fecha (Copia_entreno_28_Nov_26): Drive no sustituye por nombre, guarda una copia nueva cada vez
+      const n = new Date(), base = 'Copia_entreno_' + String(n.getDate()).padStart(2, '0') + '_' +
+        ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][n.getMonth()] + '_' + String(n.getFullYear()).slice(2), name = base + '.txt';
       const file = new File([JSON.stringify(Object.keys(PH).length ? Object.assign({}, S, { fotos: PH }) : S, null, 1)], name, { type: 'text/plain' });
       let shared = false;
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: 'Copia de Mi entreno' }); shared = true; }
+        try { await navigator.share({ files: [file], title: base }); shared = true; }
         catch (e) { if (e && e.name === 'AbortError') return; }
       }
       if (!shared) {

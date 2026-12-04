@@ -13,7 +13,15 @@
       return Object.assign({}, DEF, d, { settings: Object.assign({}, DEF.settings, d.settings || {}), gear: Object.assign({}, d.gear || {}), videos: Object.assign({}, d.videos || {}) });
     } catch (e) { return JSON.parse(JSON.stringify(DEF)); }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sin almacenamiento */ } }
+  // si el navegador no deja guardar (sin espacio, modo privado…), avisa una vez en vez de perder datos en silencio
+  let saveWarned = false;
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+    catch (e) {
+      if (!saveWarned) { saveWarned = true; alert('No se ha podido guardar en este móvil: el navegador no deja más espacio a la app. Haz una copia en Más → Copia de seguridad y quita alguna foto de máquina.'); }
+      return false;
+    }
+  }
 
   let view = { name: 'home' };
   let ticker = null, stops = [];
@@ -747,13 +755,23 @@
     if (!g || !tr || tr.weeks < 1) return '';
     return tr.rate < g.min ? 'por debajo del objetivo' : tr.rate > g.max ? 'por encima del objetivo' : 'dentro del objetivo';
   }
+  // peso con un decimal (de 100 en 100 g): + y − cambian 0,1 kg; también se puede escribir
+  const kg1 = n => n.toFixed(1).replace('.', ',');
   function bodyInput(id) {
-    const b = S.body || [], last = b[b.length - 1];
-    return `<div class="wrow"><input type="text" id="${id}" inputmode="decimal" autocomplete="off" value="${last ? num(last.kg) : ''}" placeholder="73,4" aria-label="Peso en kg">
-      <span>kg</span><button class="btn primary" data-a="bwsave" data-in="${id}">Guardar</button></div>`;
+    const b = S.body || [], last = b[b.length - 1], st = (d, l, t) => `<button data-a="bwstep" data-in="${id}" data-d="${d}" aria-label="${l}">${t}</button>`;
+    return `<div class="stepper bwst"><span>Tu peso (puedes escribirlo o ajustarlo con los botones)</span>
+      <div>${st(-0.1, '100 gramos menos', '−')}<label class="bwval"><input type="text" id="${id}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${last ? kg1(last.kg) : ''}" placeholder="73,4" aria-label="Peso en kg"><i>kg</i></label>${st(0.1, '100 gramos más', '+')}</div>
+      <div class="fine">${st(-1, 'Un kilo menos', '−1 kg')}<small>+ y − cambian 100 g</small>${st(1, 'Un kilo más', '+1 kg')}</div></div>
+      <button class="btn primary big" data-a="bwsave" data-in="${id}">Guardar peso</button>`;
   }
+  // lo que se acaba de guardar, para que se vea que ha quedado apuntado
+  const bwOkTxt = o => o.fix ? `✓ Corregido: <b>${kg(o.kg)}</b> en lugar de ${kg(o.fix.kg)} (apuntado el ${fdm(o.fix.t)}).`
+    : `✓ Guardado: <b>${kg(o.kg)}</b>${o.prev ? ` · ${sgn(o.kg - o.prev.kg)} kg desde el ${fdm(o.prev.t)}` : ''}.`;
   function bodyCard() {
-    if ((S.body || []).some(x => x.t >= weekStart(Date.now()))) return '';
+    const b = S.body || [], last = b[b.length - 1];
+    if (view.bwOk) return `<section class="card"><p class="eyebrow">Una vez por semana</p><p class="okline" role="status">${bwOkTxt(view.bwOk)}</p><p class="muted">Tu evolución está en Histórico → Peso corporal.</p></section>`;
+    // vuelve a pedirlo cuando hace 5 días o más del último (así no pisa el de la semana anterior)
+    if (last && Date.now() - last.t < 5 * DAYMS) return '';
     return `<section class="card"><p class="eyebrow">Una vez por semana</p><h2>Tu peso de esta semana</h2>
       <p class="muted">Pésate en ayunas, después de ir al baño y, a ser posible, el mismo día de la semana.</p>${bodyInput('bw')}</section>`;
   }
@@ -800,8 +818,8 @@
     else if (b.length) h += `<p class="bline"><b>${kg(b[0].kg)}</b> el ${fdm(b[0].t)}</p>`;
     if (g) h += `<p class="muted">Objetivo del entrenador: ganar de ${num(g.min)} a ${num(g.max)} kg por semana${bodyVerdict(tr) ? ' · vas ' + bodyVerdict(tr) : ''}.</p>`;
     h += bodyChartHtml();
-    return h + `<label class="lbl" for="bwh">Apuntar el peso de esta semana</label>${bodyInput('bwh')}
-      <p class="muted">Si ya lo apuntaste esta semana, se sustituye.</p></section>`;
+    return h + `${view.bwOk ? `<p class="okline" role="status">${bwOkTxt(view.bwOk)}</p>` : ''}<label class="lbl" for="bwh">Apuntar el peso de esta semana</label>${bodyInput('bwh')}
+      <p class="muted">Si lo vuelves a guardar en los 3 días siguientes, se corrige el último. Si no, se apunta como un peso nuevo.</p></section>`;
   }
   // líneas extra del resumen para el entrenador: peso y duración
   function extraLines(ss, from, to, multi) {
@@ -1482,9 +1500,18 @@
     bwsave: d => {
       const v = parseKg((document.getElementById(d.in) || {}).value);
       if (v == null) { alert('Escribe tu peso en kilos, por ejemplo 73,4.'); return; }
-      const now = Date.now(), w0 = weekStart(now);
-      S.body = (S.body || []).filter(x => x.t < w0).concat({ t: now, kg: v });
+      // guardarlo otra vez en los 3 días siguientes corrige el último; si no, es un peso nuevo
+      const now = Date.now(), b = S.body || [], last = b[b.length - 1], fix = last && now - last.t < 3 * DAYMS ? last : null;
+      S.body = (fix ? b.slice(0, -1) : b).concat({ t: now, kg: v });
+      view.bwOk = { kg: v, fix, prev: fix ? b[b.length - 2] : last };
       save(); render(true);
+    },
+    bwstep: d => {
+      const i = document.getElementById(d.in), b = S.body || [];
+      if (!i) return;
+      const n = parseFloat(String(i.value).trim().replace(',', '.'));
+      const base = n >= 30 && n <= 250 ? n : b.length ? b[b.length - 1].kg : 70;
+      i.value = kg1(Math.min(250, Math.max(30, Math.round((base + +d.d) * 10) / 10)));
     },
     bwdel: d => {
       if (!confirm('¿Borrar el peso del ' + fdm(+d.t) + '?')) return;
@@ -1508,8 +1535,11 @@
     ACT[b.dataset.a](b.dataset);
   });
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Enter' || !e.target || e.target.id !== 'gearin') return;
-    e.preventDefault(); const b = document.querySelector('[data-a=gearsave]'); if (b) b.click();
+    // Intro (o «Hecho» en el teclado del móvil) guarda: ajustes de máquina y peso corporal
+    const id = e.key === 'Enter' && e.target ? e.target.id : '';
+    const sel = id === 'gearin' ? '[data-a=gearsave]' : id === 'bw' || id === 'bwh' ? `[data-a=bwsave][data-in=${id}]` : '';
+    if (!sel) return;
+    e.preventDefault(); const b = document.querySelector(sel); if (b) b.click();
   });
   document.addEventListener('change', e => {
     const t = e.target;
